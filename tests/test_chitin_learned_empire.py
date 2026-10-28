@@ -1,4 +1,5 @@
 import importlib
+import copy
 import random
 import sys
 import json
@@ -144,6 +145,59 @@ class LearnedEmpireTests(unittest.TestCase):
         )
         self.assertEqual(contact["provenance"], "contact")
         self.assertNotIn("child_energy", contact)
+
+    def test_trained_decision_ignores_selected_unseen_world_changes(self):
+        world, actor = self.controlled_world()
+        for index in range(2):
+            world.tick = 230 * index
+            actor.health, actor.energy, actor.age = 70.0, 90.0, 110 + 230 * index
+            actor.metal = learned_empire.engine.BODY_METAL + 2
+            actor.merit = learned_empire.engine.BIRTH_MERIT + 1
+            actor.pending_birth = None
+            actor.next_decision = 0
+            world._choose(actor, world._sense(actor))
+            world._build(actor)
+        policy = world._local_policies[actor.uid]
+        self.assertEqual(policy.learner.samples_count(world.tick), 2)
+        world.tick += 230
+        actor.health, actor.energy, actor.age = 70.0, 74.0, 600
+        actor.metal = learned_empire.engine.BODY_METAL + 2
+        actor.merit = learned_empire.engine.BIRTH_MERIT + 1
+        actor.pending_birth = None
+        actor.next_decision = 0
+        policy.learner.post_build_goal = 30.0
+        # Births above bypass normal step(), so refresh the common grid before
+        # cloning; otherwise the two sides need not start with the same view.
+        world._rebuild_grid()
+        changed = copy.deepcopy(world)
+        changed_actor = changed._alive[actor.uid]
+        changed.nodes.append(learned_empire.engine.Node(85.0, 50.0, 25.0, 25.0))
+        changed.bases.append(learned_empire.empire.imperial.Base(888, 2, 88.0, 50.0))
+        changed.base_goals[888] = learned_empire.empire.Goal(
+            "found", 90.0, 50.0, 0, 1000
+        )
+        changed.hazards.append(
+            dict(x=90.0, y=50.0, radius=2.0, kind="flash", warning=True)
+        )
+        changed._rebuild_grid()
+        self.assertEqual(world._sense(actor), changed._sense(changed_actor))
+        self.assertEqual(world.memory_for(actor.uid), changed.memory_for(actor.uid))
+        self.assertEqual(
+            world._local_rng[actor.uid].getstate(),
+            changed._local_rng[actor.uid].getstate(),
+        )
+        self.assertEqual(
+            policy.learner.samples, changed._local_policies[actor.uid].learner.samples
+        )
+        world._choose(actor, world._sense(actor))
+        changed._choose(changed_actor, changed._sense(changed_actor))
+        self.assertTrue(actor.forecast["local"]["learned"]["integration_applied"])
+        self.assertEqual(actor.forecast["local"]["learned"]["model_status"], "observed")
+        self.assertTrue(actor.forecast["local"]["learned"]["changed_imperial_action"])
+        self.assertEqual(
+            (actor.action, actor.target, actor.forecast),
+            (changed_actor.action, changed_actor.target, changed_actor.forecast),
+        )
 
     def test_child_outside_contact_receives_no_model(self):
         world, actor = self.controlled_world()
