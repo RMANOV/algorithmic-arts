@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -66,11 +67,15 @@ class ImperialFactionState:
 
 class ImperialWorld(BattleWorld):
     """Opt-in physical resource and faction-mission extension, never mutates the baseline class."""
-    def __init__(self, *args, strategy='imperial', food_reserve=True, **kwargs):
+    def __init__(self, *args, strategy='imperial', food_reserve=True, protect_last_reproducer=False, instinct_faction=None, **kwargs):
         if strategy not in ('imperial','optionality'):
             raise ValueError('unknown imperial strategy')
         self.strategy=strategy
         self.food_reserve_enabled=bool(food_reserve)
+        self.protect_last_reproducer=bool(protect_last_reproducer)
+        if instinct_faction is not None and instinct_faction not in range(6):
+            raise ValueError('instinct faction must be between 0 and 5')
+        self.instinct_faction=instinct_faction
         self.option_traces=deque(maxlen=120)
         self.mission_events=deque(maxlen=512)
         self._option_pending={}
@@ -84,6 +89,9 @@ class ImperialWorld(BattleWorld):
         self._food_distribution_tick=-1
         self._node_reports={i:{} for i in range(6)}
         self.food_audit={}
+        self.world_run_number=1
+        self.recent_extinctions=[]
+        self._world_started_at=time.perf_counter()
         super().__init__(*args, **kwargs)
 
     def metal_total(self):
@@ -260,7 +268,14 @@ class ImperialWorld(BattleWorld):
     def advance_episode(self):
         if self._in_native_step:
             return
+        terminal=None
         if getattr(self,'episode',0):
+            # Capture physical old-world state before clearing imperial assets.
+            # The native reset appends snapshot exactly once; its snapshot call
+            # receives this preserved record while the fresh world is provisioned.
+            terminal=self.snapshot()
+            terminal['stats']['birth_transitions_censored']=(
+                terminal['stats'].get('birth_transitions_censored',0)+len(self.birth_transitions))
             self.bases.clear()
             self.imperial_states=[ImperialFactionState(i) for i in range(6)]
             self._imperial_done=False
@@ -271,7 +286,12 @@ class ImperialWorld(BattleWorld):
             self._option_proposals={}
             self.option_traces.clear()
             self.mission_events.clear()
-        super().advance_episode()
+        self._manual_terminal_snapshot=terminal
+        try:
+            super().advance_episode()
+            self._assign_instinct_method()
+        finally:
+            self._manual_terminal_snapshot=None
 
     def step(self):
         if self._imperial_done:
@@ -284,6 +304,7 @@ class ImperialWorld(BattleWorld):
         finally:
             self._in_native_step=False
         self._abandon_extinct()
+        self._instinct_operations()
         self._advance_missions()
         growth=self.stats['nutrient_growth']-growth_before
         consumed=self.stats['nutrient_consumed']-consumed_before
@@ -298,6 +319,56 @@ class ImperialWorld(BattleWorld):
         self.food_audit={'start':food_start,'growth':growth,'consumption':consumed,'end':food_end,'residual':residual}
         if not self.agents:
             self._imperial_done=True
+
+    def _assign_instinct_method(self):
+        if self.instinct_faction is None:
+            return
+        focal=self.factions[self.instinct_faction]
+        reflex=next((f for f in self.factions if f.method=='Reflex'),None)
+        if reflex is not None and focal is not reflex:
+            focal.method,reflex.method=reflex.method,focal.method
+            focal.policy,reflex.policy=reflex.policy,focal.policy
+
+    def _utility(self,agent,sensed):
+        if agent.faction!=self.instinct_faction or self.command is None:
+            return super()._utility(agent,sensed)
+        # Reflex does not use command bias; this is a synchronous computation.
+        command=self.command
+        self.command=None
+        try:
+            return super()._utility(agent,sensed)
+        finally:
+            self.command=command
+
+    def _target(self,agent,sensed,action):
+        if agent.faction==self.instinct_faction:
+            return self._local_target(agent,sensed,action)
+        return super()._target(agent,sensed,action)
+
+    def _instinct_operations(self):
+        """Local threshold reactions only; no mission, route memory or forecast."""
+        faction=self.instinct_faction
+        if faction is None:
+            return
+        for agent in list(self.agents):
+            if agent.faction!=faction or not self._living(agent) or not self._safe(agent):
+                continue
+            if any(other.faction!=faction for other in self._near(agent,12)):
+                continue
+            nearby=[b for b in self.bases if self._near_base(agent,b)]
+            for base in nearby:
+                if agent.metal>=10:
+                    self.deposit_metal(agent,base,min(2.0,agent.metal-6.0))
+                elif (agent.metal<6 and agent.age>=110 and agent.merit>=BIRTH_MERIT
+                      and agent.energy>=66 and agent.health>=42):
+                    self.withdraw_metal(agent,base,6.0-agent.metal)
+            if agent.metal<CORE_METAL:
+                continue
+            # This is direct physical contact, not a full-map observation.
+            local=[n for n in self.nodes if n.amount>.05
+                   and math.hypot(n.x-agent.x,n.y-agent.y)<=BASE_REACH]
+            if local:
+                self.found_base(agent,min(local,key=lambda n:(math.hypot(n.x-agent.x,n.y-agent.y),n.x,n.y)))
 
     def _change(self,state,phase,reason):
         if state.phase!=phase or state.reason!=reason:
@@ -463,6 +534,13 @@ class ImperialWorld(BattleWorld):
 
     def _advance_missions(self):
         for faction,state in enumerate(self.imperial_states):
+            if faction==self.instinct_faction:
+                state.assigned_uid=None; state.goal='local instinct reactions'
+                if any(a.faction==faction and self._living(a) for a in self.agents):
+                    self._change(state,'REFLEX','no faction mission or command targeting')
+                else:
+                    self._change(state,'ABANDONED','no living instinct faction members')
+                continue
             living=[a for a in self.agents if a.faction==faction and self._living(a)]
             if not living:
                 self._release_state_claim(state); state.assigned_uid=None
@@ -660,13 +738,18 @@ class ImperialWorld(BattleWorld):
         return {'controlled':controlled,'contested':contested}
 
     def snapshot(self):
+        terminal=getattr(self,'_manual_terminal_snapshot',None)
+        if terminal is not None:
+            return terminal
         result=super().snapshot()
-        result['imperial']={'experimental':True,'strategy':self.strategy,'food_reserve_enabled':self.food_reserve_enabled,'done':self._imperial_done,
+        result['imperial']={'experimental':True,'strategy':self.strategy,'food_reserve_enabled':self.food_reserve_enabled,
+          'protect_last_reproducer':self.protect_last_reproducer,'instinct_faction':self.instinct_faction,'done':self._imperial_done,
           'bases':[{'id':b.id,'owner':b.owner,'x':b.x,'y':b.y,'core_metal':b.core_metal,
                     'metal_stock':b.metal_stock,'food_stock':b.food_stock,'claims':dict(b.claims)} for b in self.bases],
           'missions':[{'faction':s.faction,'phase':s.phase,'goal':s.goal,'assigned_uid':s.assigned_uid,
                        'created_tick':s.created_tick,'deadline':s.deadline,'last_progress_tick':s.last_progress_tick,
                        'reason':s.reason,'transitions':s.transitions,'retries':s.retries} for s in self.imperial_states],
+          'world_run_number':self.world_run_number,'recent_extinctions':list(self.recent_extinctions),
           'territory':self.territory(),'food_audit':dict(self.food_audit),'option_traces':list(self.option_traces),
           'mission_events':list(self.mission_events),
           'predictor_note':'native Lookahead is misspecified in stock-reserve ecology'}
@@ -727,8 +810,21 @@ class ImperialWorld(BattleWorld):
                 index=self.rng.choice(eligible); reason+=' · explore'
             else:
                 index=self._sample_best(eligible,lambda i:scores[i],True)
-        self._report_observation(a,s)
-        mission=self._mission_proposal(a,s,eligible)
+        if a.faction!=self.instinct_faction:
+            self._report_observation(a,s)
+        # Optional controlled experiment: preserve the native BUILD choice if
+        # there is no other currently eligible living member of this faction.
+        # This uses exact current own-faction eligibility, a broader information
+        # contract than local _sense; it cannot supersede native emergency rules.
+        last_reproducer=(a.faction!=self.instinct_faction and self.protect_last_reproducer and index==1 and 1 in eligible
+            and not any(other is not a and other.faction==a.faction and self._living(other)
+                        and self.birth_eligible(other) for other in self.agents))
+        if last_reproducer:
+            mission=None
+            self.stats['imperial_last_reproducer_guards']+=1
+            reason+=' · preserve native last-eligible BUILD'
+        else:
+            mission=None if a.faction==self.instinct_faction else self._mission_proposal(a,s,eligible)
         mission_target=None
         if mission is not None:
             index,mission_target,reason=mission
@@ -745,7 +841,7 @@ class ImperialWorld(BattleWorld):
                  'eligible':[ACTIONS[i] for i in eligible],
                  'reason':reason,'reward':round(a.last_reward,4),'method':method,
                  'context':a.state,'hazard_knowledge':'unknown relic outcome' if any(h['kind']=='relic' and a.faction not in h['knowledge'] for h in self.hazards) else 'observed local hazards','uncertainty':round(1-max(f.opponent)/sum(f.opponent),3)}
-        if self.command: a.trace['command']=self.command.status(a)
+        if self.command and a.faction!=self.instinct_faction: a.trace['command']=self.command.status(a)
         if method=='Lookahead' and a.forecast:
             a.trace['forecast']=dict(a.forecast)
         a.next_decision=self.tick+8+self.rng.randrange(5)
@@ -832,11 +928,68 @@ class ImperialView(BattleView):
             ink.circle(px,py,7,color=FACTION_COLORS[base.owner],fill='#101c25',width=2)
             ink.text(px,py,'+',9,FACTION_COLORS[base.owner],anchor='center',bold=True)
         ink.layer = 'header'
-        ink.text(28,68,'IMPERIAL EXPERIMENT',9,'#b8d3e3',bold=True)
+        label='IMPERIAL EXPERIMENT'
+        if world.instinct_faction is not None:
+            label+=' · INSTINCT '+world.factions[world.instinct_faction].name
+        ink.text(28,68,label,9,'#b8d3e3',bold=True)
         ink.end()
         return {'world_box': (*self.geometry[:2], WORLD_W*scale, WORLD_H*scale),
                 'selected_uid': self.selected_uid, 'lens': self.lens,
                 'primitives': ink.command_count, 'hitboxes': dict(self.hitboxes)}
+
+
+MAX_EXTINCTION_HISTORY = 3
+
+
+def restart_after_extinction(world):
+    """Return a fresh world and a truthful, bounded record; never restore old assets."""
+    if not world._imperial_done or world.agents:
+        raise ValueError('automatic restart requires an actually extinct world')
+    stats=world.stats
+    summary={'status':'extinct', 'world_run_number':world.world_run_number,
+             'seed':world.seed, 'ticks':world.tick, 'episode':world.episode,
+             'elapsed_seconds':round(max(0.0,time.perf_counter()-world._world_started_at),3),
+             'final_population':len(world.agents), 'surviving_bases':len(world.bases),
+             'strategy':world.strategy, 'food_reserve_enabled':world.food_reserve_enabled,
+             'instinct_faction':world.instinct_faction,'protect_last_reproducer':world.protect_last_reproducer,
+             'faction_goals':[{'faction':state.faction,'goal':state.goal,'phase':state.phase,
+                               'reason':state.reason,'transitions':state.transitions,'retries':state.retries}
+                              for state in world.imperial_states],
+             'recent_mission_events':[dict(event) for event in list(world.mission_events)[-16:]],
+             'counters':{key:stats.get(key,0) for key in ('deaths','starvation_ticks','starvation_deaths',
+                            'births_forager','births_hunter','energy_spent','nutrient_consumed',
+                            'imperial_inherited_reassignments','imperial_replans_after_worker_death')},
+             'bases_founded':stats.get('imperial_bases_founded',0),
+             'food_reserved':round(stats.get('imperial_food_reserved',0.0),6),
+             'food_rationed':round(stats.get('imperial_food_rationed',0.0),6),
+             'starvation_deaths':stats.get('starvation_deaths',0),
+             'metal_initial':world.metal_initial, 'metal_final':world.metal_total(),
+             'new_world':'fresh separate ecology; old goals, agents and bases are not inherited'}
+    history=(list(world.recent_extinctions)+[summary])[-MAX_EXTINCTION_HISTORY:]
+    fresh=ImperialWorld(seed=(world.seed+1)%(2**32),max_agents=world.max_agents,
+                        episode_ticks=world.episode_ticks,auto=world.auto,
+                        learning=world.learning,strategy=world.strategy,
+                        food_reserve=world.food_reserve_enabled,
+                        protect_last_reproducer=world.protect_last_reproducer,
+                        instinct_faction=world.instinct_faction)
+    fresh.world_run_number=world.world_run_number+1
+    fresh.recent_extinctions=history
+    return fresh
+
+
+class ImperialApp(BattleApp):
+    """Keep the native display running by starting a clearly separate world on extinction."""
+    def frame(self):
+        if (not self.closed and self.running and self._visible and not self.error
+                and self.root.state()!='iconic' and self.world._imperial_done):
+            old_seed=self.world.seed
+            self.world=restart_after_extinction(self.world)
+            self.focus_uid=None
+            self.credit=0.0
+            self._last=time.perf_counter()
+            self._notice=f'WORLD {old_seed} EXTINCT  ·  NEW WORLD {self.world.seed}'
+            self._notice_until=time.perf_counter()+15.0
+        return super().frame()
 
 
 def main(argv=None):
@@ -844,11 +997,13 @@ def main(argv=None):
     parser.add_argument('--seed',type=int,default=42)
     parser.add_argument('--strategy',choices=('imperial','optionality'),default='imperial')
     parser.add_argument('--no-food-reserve',action='store_true',help='same-world comparison without reserve transfers')
+    parser.add_argument('--protect-last-reproducer',action='store_true',help='opt-in own-faction BUILD safeguard experiment')
+    parser.add_argument('--instinct-faction',type=int,choices=range(6),help='0–5: local Reflex competitor, without faction missions or command targeting')
     parser.add_argument('--steps',type=int,default=0,help='headless simulation, 0 opens native GUI')
     parser.add_argument('--export',type=Path,help='non-resumable observed summary')
     args=parser.parse_args(argv)
     if args.steps:
-        world=ImperialWorld(seed=args.seed,max_agents=60,strategy=args.strategy,food_reserve=not args.no_food_reserve)
+        world=ImperialWorld(seed=args.seed,max_agents=60,strategy=args.strategy,food_reserve=not args.no_food_reserve,protect_last_reproducer=args.protect_last_reproducer,instinct_faction=args.instinct_faction)
         for _ in range(args.steps):
             world.step()
             if world._imperial_done: break
@@ -859,8 +1014,8 @@ def main(argv=None):
         return 0
     import battle_evolution as base_model
     from functools import partial
-    base_model.BattleWorld=partial(ImperialWorld,strategy=args.strategy,food_reserve=not args.no_food_reserve)
-    app=base_model.BattleApp(seed=args.seed,max_agents=60)
+    base_model.BattleWorld=partial(ImperialWorld,strategy=args.strategy,food_reserve=not args.no_food_reserve,protect_last_reproducer=args.protect_last_reproducer,instinct_faction=args.instinct_faction)
+    app=ImperialApp(seed=args.seed,max_agents=60)
     app.view=ImperialView(app.ink)
     original_draw=app.draw
     def draw():
@@ -874,6 +1029,11 @@ def main(argv=None):
                    f'metal {sum(b.metal_stock for b in bases):.1f} food {sum(b.food_stock for b in bases):.1f}')
         else:
             title='CHITIN — IMPERIAL EXPERIMENT | no living organisms'
+        if app.world.instinct_faction is not None:
+            title+=f' | INSTINCT FACTION {app.world.instinct_faction}'
+        if app.world.recent_extinctions:
+            previous=app.world.recent_extinctions[-1]
+            title+=f" | world {previous['seed']} extinct → fresh {app.world.seed}"
         if app.root.title()!=title: app.root.title(title)
     app.draw=draw
     app.run()
