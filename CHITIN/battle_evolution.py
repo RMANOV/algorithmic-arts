@@ -1908,6 +1908,9 @@ VLINE = '#203345'
 VTEXT = '#e5eff7'
 VMUTED = '#7792a6'
 VFONT = 'DejaVu Sans Mono'
+WEEKDAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
+MONTHS = ('January', 'February', 'March', 'April', 'May', 'June',
+          'July', 'August', 'September', 'October', 'November', 'December')
 
 
 def vclamp(x, lo, hi):
@@ -2545,13 +2548,25 @@ class BattleApp:
         self.root = root or tk.Tk()
         self.root.title('CHITIN — The Island Learns | Algorithmic Arts')
         self.root.geometry('1280x800')
-        self.root.minsize(800, 560)
+        # Preserve the original 560px minimum for the simulation canvas beneath the clock.
+        self.root.minsize(800, 644)
         self.root.configure(bg=VBG)
         from tkinter import font as tkfont
         global VFONT
         families = set(tkfont.families(self.root))
         VFONT = next((name for name in ('Consolas', 'DejaVu Sans Mono', 'Menlo', 'Courier New')
                       if name in families), tkfont.nametofont('TkFixedFont').actual('family'))
+        # The companion screensavers use a centered, always-visible clock bar.
+        self.clock_frame = tk.Frame(self.root, bg=VBG, height=84)
+        self.clock_frame.pack(fill='x', side='top')
+        self.clock_frame.pack_propagate(False)
+        self.clock_label = tk.Label(self.clock_frame, bg=VBG, fg='#ffffff',
+                                    font=(VFONT, -44, 'bold'))
+        self.clock_label.pack()
+        self.date_label = tk.Label(self.clock_frame, bg=VBG, fg='#8a94aa',
+                                   font=(VFONT, -14, 'bold'))
+        self.date_label.pack()
+        self._clock_text = None
         self.canvas = tk.Canvas(self.root, bg=VBG, highlightthickness=0)
         self.canvas.pack(fill='both', expand=True)
         self.ink, self.world = Ink(self.canvas), BattleWorld(seed=seed, max_agents=max_agents,
@@ -2667,6 +2682,14 @@ class BattleApp:
     def draw(self):
         if self.closed:
             return
+        from datetime import datetime
+        now = datetime.now()
+        clock_text = (now.strftime('%H:%M:%S'),
+                      f'{WEEKDAYS[now.weekday()]}, {now.day:02d} {MONTHS[now.month-1]} {now.year}')
+        if clock_text != self._clock_text:
+            self.clock_label.config(text=clock_text[0])
+            self.date_label.config(text=clock_text[1])
+            self._clock_text = clock_text
         w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
         if w < 20 or h < 20:
             return
