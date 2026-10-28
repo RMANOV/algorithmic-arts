@@ -199,6 +199,94 @@ class LearnedEmpireTests(unittest.TestCase):
             (changed_actor.action, changed_actor.target, changed_actor.forecast),
         )
 
+    def test_trained_native_step_ignores_selected_unseen_changes(self):
+        world, actor = self.controlled_world()
+        for index in range(2):
+            world.tick = 230 * index
+            actor.health, actor.energy, actor.age = 70.0, 90.0, 110 + 230 * index
+            actor.metal = learned_empire.engine.BODY_METAL + 2
+            actor.merit = learned_empire.engine.BIRTH_MERIT + 1
+            actor.pending_birth = None
+            actor.next_decision = 0
+            world._choose(actor, world._sense(actor))
+            world._build(actor)
+        world.tick += 230
+        actor.health, actor.energy, actor.age = 70.0, 74.0, 600
+        actor.metal = learned_empire.engine.BODY_METAL + 2
+        actor.merit = learned_empire.engine.BIRTH_MERIT + 1
+        actor.pending_birth = None
+        actor.next_decision = 0
+        policy = world._local_policies[actor.uid]
+        policy.learner.post_build_goal = 30.0
+        self.assertEqual(policy.learner.samples_count(world.tick), 2)
+        for other in world.agents:
+            if other.uid != actor.uid:
+                other.x, other.y = 90.0, 50.0
+                other.next_decision = 10000
+        # Add each object before cloning, so both worlds run the same native
+        # environmental steps and agent count. Only distant fields differ.
+        world.nodes[1].x, world.nodes[1].y = 78.0, 52.0
+        world.bases.append(learned_empire.empire.imperial.Base(888, 2, 80.0, 42.0))
+        world.base_goals[888] = learned_empire.empire.Goal("found", 80.0, 42.0, 0, 1000)
+        hazard = world.spawn_hazard("flash")
+        hazard.update(x=80.0, y=50.0, radius=2.0)
+        world._rebuild_grid()
+        world.metal_initial = world.metal_total()
+        changed = copy.deepcopy(world)
+        changed.nodes[1].x, changed.nodes[1].y = 83.0, 52.0
+        changed.bases[-1].x, changed.bases[-1].y = 85.0, 42.0
+        changed.base_goals[888] = learned_empire.empire.Goal(
+            "found", 85.0, 42.0, 0, 1000
+        )
+        changed.hazards[-1].update(x=84.0, y=50.0)
+        distant_actor = next(a for a in changed.agents if a.uid != actor.uid)
+        distant_actor.x = 89.5
+        changed._rebuild_grid()
+
+        def actual_decision(w):
+            captured = []
+            choose = w._choose
+
+            def observe(a, observation):
+                if a.uid != actor.uid:
+                    return choose(a, observation)
+                personal = w._local_policies[a.uid]
+                private = personal.learner
+                before = (
+                    observation,
+                    w.memory_for(a.uid),
+                    w._local_rng[a.uid].getstate(),
+                    w.rng.getstate(),
+                    copy.deepcopy(private.samples),
+                    private.post_build_goal,
+                    private.sample_ttl,
+                    private.reserve,
+                    private.owner_uid,
+                    tuple(private._seen_decisions),
+                    private.model_version,
+                    copy.deepcopy(vars(personal.empire)),
+                )
+                choose(a, observation)
+                captured.append(
+                    (before, (a.action, a.target, copy.deepcopy(a.forecast)))
+                )
+
+            with patch.object(w, "_choose", side_effect=observe):
+                w.step()
+            self.assertEqual(len(captured), 1)
+            return captured[0]
+
+        baseline = actual_decision(world)
+        altered = actual_decision(changed)
+        # Compare inputs at the real decision, after native environment and
+        # metabolism, before interpreting equality of the resulting choice.
+        self.assertEqual(baseline[0], altered[0])
+        self.assertEqual(baseline[1], altered[1])
+        learned = baseline[1][2]["local"]["learned"]
+        self.assertEqual(learned["model_status"], "observed")
+        self.assertTrue(learned["integration_applied"])
+        self.assertTrue(learned["changed_imperial_action"])
+
     def test_child_outside_contact_receives_no_model(self):
         world, actor = self.controlled_world()
         world._choose(actor, world._sense(actor))
