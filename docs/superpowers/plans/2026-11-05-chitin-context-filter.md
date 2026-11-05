@@ -47,8 +47,8 @@ Interfaces: trial(seed,role,regime,arm,ticks=1000); analyze(rows,expected_seeds,
 
 Files: CHITIN/CONTEXT_FILTER_RESULTS_20261105_BG.md; current Google Docs report as an appended dated result section.
 - [x] Run relevant existing regressions and independent whole-branch code/evidence review.
-- [ ] Commit verified code and results, retain preimage commit and exact run evidence; integrate locally with no-ff/tag when review passes.
-- [ ] Append factual results to the same Drive report, preserving original conclusions and identifying whether the registered target passed.
+- [x] Commit verified code and results, retain preimage commit and exact run evidence; integrate locally with no-ff/tag when review passes.
+- [x] Append factual results to the same Drive report, preserving the original dated evidence and identifying whether the registered target passed.
 
 ## Progress ledger
 
@@ -67,3 +67,4 @@ Files: CHITIN/CONTEXT_FILTER_RESULTS_20261105_BG.md; current Google Docs report 
 - Task2 complete:320/320reserved worlds,686.865s wall; full raw/frozen source preserved. Main and independent streaming recount agree to1e-12. Primary delta0[0;0],60complete paired units/30seedclusters,4censored; CPUratio2.047409[1.825502;2.289908] versusPURE. Registered practical target FAIL.
 - Selected-chain audit:54changed actions/targets in21worlds,54physical movements,53observed/1death,0positive mining/0births. Better than ownmean forecast but worse than persistence on27870common observed intervals. No default rollout; conditional inheritance/deeper rollout excluded because prerequisite benefit failed.
 - Independent recount PASS:raw/source hashes,320unique worlds,64controlmatches and primary/score calculations verified. Evidence INDEPENDENT_RECOUNT.json and independent_recount.py outside repo; no new simulations or changes after reserve.
+- Task3 complete: same Google Docs report updated in folder114dpFkU_KLtEfqHfbtCJ5OZ6h0_lPtsz, file1mRKdbnB4CMwZDimchRrluVmF2OQQhDnQhb1pd2u0e_M. Summary now states observed rejection, original plan is retained, execution appendix includes all primary figures/chain accounting. Native readback:all expected text,4native tables,correct parent. Preimage/after JSON and PDF preserved in evidencefolder.
