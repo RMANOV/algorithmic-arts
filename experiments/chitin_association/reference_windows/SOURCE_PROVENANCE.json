@@ -1,0 +1,132 @@
+{
+  "source": "Drive Nov6 Windows snapshot",
+  "source_commit_reported": "5a071c1",
+  "source_commit_present_locally": false,
+  "content_verified_against_reserved_source_freeze": true,
+  "freeze_seeds": [
+    6101101,
+    6101102,
+    6101103,
+    6101104,
+    6101105,
+    6101106,
+    6101107,
+    6101108,
+    6101109,
+    6101110,
+    6101111,
+    6101112,
+    6101113,
+    6101114,
+    6101115,
+    6101116,
+    6101117,
+    6101118,
+    6101119,
+    6101120,
+    6101121,
+    6101122,
+    6101123,
+    6101124,
+    6101125,
+    6101126,
+    6101127,
+    6101128,
+    6101129,
+    6101130,
+    6101131,
+    6101132
+  ],
+  "files": [
+    {
+      "file": "battle_evolution.py",
+      "sha256": "e70d900e338550de3e301adfe4d9b3f20d5e5617f17b690cbc5de73a8f78922e",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/battle_evolution.py",
+      "bytes": 155327
+    },
+    {
+      "file": "context_filter.py",
+      "sha256": "1fa8f2c5bc47f986af3ee8e03a617f39f8221505cf6bd5738076689cda6159a3",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/context_filter.py",
+      "bytes": 17404
+    },
+    {
+      "file": "discovery_empire.py",
+      "sha256": "7cb653a00734469c7e18253a8862a99af53b7c5a564b28f50b32df11f3cd4b8e",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/discovery_empire.py",
+      "bytes": 15160
+    },
+    {
+      "file": "imperial.py",
+      "sha256": "2e05d0615e5b8416298f23868d1343ccd4cd7898f67a3fc98f15f2f742284aaa",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/imperial.py",
+      "bytes": 56857
+    },
+    {
+      "file": "lab/context_filter/analyze.py",
+      "sha256": "e5dcb4ce36e8959ad6e8ccaec94c46b0ba5243832c83e9b204eabe62d50e0b0c",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/lab/context_filter/analyze.py",
+      "bytes": 14341
+    },
+    {
+      "file": "lab/context_filter/experiment.py",
+      "sha256": "9888f95ba3f455cfad65ae25eea3ffbbf4cc0a24658d2458e468d82410204acf",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/lab/context_filter/experiment.py",
+      "bytes": 13775
+    },
+    {
+      "file": "lab/context_filter/PREREGISTRATION.md",
+      "sha256": "2e1c4e5507a5c89fc7615b37ea30a4b96bdff2fe1f93979d044508aa35f7a641",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/lab/context_filter/PREREGISTRATION.md",
+      "bytes": 4864
+    },
+    {
+      "file": "lab/post_switch_ooda/experiment.py",
+      "sha256": "78351a45455e91ecac0c9601455cce30d762f62f841fc0c8f56c27fa7fd0bc26",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/lab/post_switch_ooda/experiment.py",
+      "bytes": 20636
+    },
+    {
+      "file": "learned_empire.py",
+      "sha256": "5a601e7348b1937c8148163850e58348dc8895add02fef6430af54e1b6e65aaa",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/learned_empire.py",
+      "bytes": 21838
+    },
+    {
+      "file": "local_empire.py",
+      "sha256": "ce6f8feb29945cd0872b669f1f8ee0dee585ee9383cabb24c8a391a5a08feb85",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/local_empire.py",
+      "bytes": 32140
+    },
+    {
+      "file": "local_ooda_gui.py",
+      "sha256": "90a63ad607a0ee050723740ea4fc236592b665a8e02d3d292e6c88da4b87ed0a",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/local_ooda_gui.py",
+      "bytes": 10977
+    },
+    {
+      "file": "local_world.py",
+      "sha256": "bfbefbaafdac456657e9791878e82a66e921ed8f5d9efd297448c184da48a71e",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/local_world.py",
+      "bytes": 17412
+    },
+    {
+      "file": "self_learned.py",
+      "sha256": "f3fc1abe6cca1d09eb7a5f94b33c06594c713d8b929bd4083ed6294130f447c2",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/self_learned.py",
+      "bytes": 17647
+    },
+    {
+      "file": "unified.py",
+      "sha256": "bf369eaf38e52544e1319b64e6122d6ebfcd4081145fbf3f0461da70dd77c2cb",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/unified.py",
+      "bytes": 29135
+    },
+    {
+      "file": "unified_dsl.py",
+      "sha256": "cecd4cd23f7db0c7de47b04d947ea0e36c057dd5a29a84bc2fd71b3e4115ac64",
+      "source_entry": "sources/C/Users/rmanov/algorithmic-arts/CHITIN/unified_dsl.py",
+      "bytes": 9137
+    }
+  ]
+}

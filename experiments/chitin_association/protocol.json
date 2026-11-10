@@ -1,0 +1,41 @@
+{
+  "version": "CHITIN-association-20261110-v1-development",
+  "owner": "Ruslan Manov",
+  "authorization": "Direct user instruction 2026-11-10 to execute the two Nov9 documents; no deployment",
+  "development": {"seed_start": 261110100, "n": 4},
+  "evaluation": {"seed_start": 261110900, "n": null},
+  "coordination": {
+    "horizon": 240,
+    "scenarios": ["open", "corridor", "dispersed", "threat"],
+    "groups": [3, 6],
+    "arms": ["A0", "A1", "A2", "A1_alignment"],
+    "baseline": "SHA-verified Nov5 Windows ContextPolicy PURE (strong RoutePolicy reflex), original LocalWorld physics",
+    "mechanism": "Target-only steering, 0.35 fixed cohesion; A2 applies identical cohesion only with observed enemies and neither crowded nor adjacent mountain; exploratory alignment add-on 0.20 from previously observed ally positions",
+    "primary_estimand": "Mean across 8 fixed scenario/group cells per independent seed: A2 minus A1 surviving founder fraction at tick240 or absorbing terminal",
+    "primary_alpha": 0.05,
+    "secondary": "A2-A0 and alignment comparisons descriptive/exploratory; survival, births, mined, motion energy, stagnation/contact, ally distance, CPU separately. No utility scalar.",
+    "precision_target_half_width": 0.15,
+    "precision_rationale": "Bounded engineering screen for large changes: 15 percentage points of founders. Not deployment tolerance or equivalence margin.",
+    "selection_rule": "Use pilot paired-seed SD floored at0.25 for conservative pilot uncertainty; N ceil((1.96*SD/0.15)^2), round to8, min16 max64, additionally bounded by1200CPU-second projected run. If capped report unattained precision. No parameter tuning.",
+    "decision_rule": "Retain baseline unless A2 improves primary survival and all resource/safety Pareto tradeoffs are explicitly acceptable; any corridor harm prohibits general superiority claim.",
+    "external_randomness": "Initial setup identical by seed/cell. Environment and hazard RNG reset from independent seed,tick,domain; encounter draws paired by tick and actor IDs. Policy per-actor RNG inherited. Death/birth-induced trajectories legitimately differ."
+  },
+  "deadlock": {
+    "horizon": 240,
+    "development_geometries": ["head_on", "same_goal"],
+    "evaluation_geometries": ["head_on", "oblique", "corridor", "wall", "same_goal"],
+    "arms": ["D0", "D1", "D_no_separation"],
+    "scope": "Two-agent actual movement subsystem, fixed goals; original separation, obstacle projection and energy cost; no metabolism/combat/reproduction. Whole application/window symptom is not independently observed.",
+    "mechanism": "D1 adds only a retained local right-side waypoint after8 observed no-progress intervals and nearby ally, duration16 ticks; no UID priority, no free movement",
+    "primary_estimand": "D1-D0 fraction of both agents reaching within0.4 of own goal by240 ticks, averaged per seed over four opposing-goal geometries",
+    "primary_alpha": 0.05,
+    "negative_control": "same_goal is distinct convergence, exploratory; no general claim that a shared point can accommodate both bodies",
+    "diagnostic_ablation": "D_no_separation disables only radius0.9 physical separation query, retains original obstacle processing; unsafe diagnostic, never a deployable fix",
+    "secondary": "Movement energy, minimum gap, heading flips, time to both arrivals, per-agent residual distance, UID swap parity and failures in held-out geometries",
+    "selection_rule": "Use same N as coordination for paired clusters; no evaluation-driven adaptation. Fixed targets already rule out target-switching as necessary cause. No separate cohesion term exists inside movement kernel.",
+    "decision_rule": "Candidate evidence only if success improves without worsening arrival fairness or close-contact risk; preserve all adverse cases; no production deployment."
+  },
+  "statistics": {"unit": "seed cluster", "families": "coordination and deadlock are separate prespecified primary contrasts; neither is a global confirmatory claim", "analysis": "paired cluster means; two-sided95% t interval; sign/paired resampling diagnostic; secondary exploratory", "stopping": "one pass at frozen N, no interim selection", "exclusions": "none; invalid/incomplete runs retained and separately reported"},
+  "resources": {"cpu_cap_each_seconds": 2400, "development_cpu_cap_seconds": 180, "rss_cap_mib": 2048, "paid_api_calls": 0, "music_or_production_mutation": false},
+  "source_boundary": "Windows15-file frozen source hashes verified against Drive PACKAGE_MANIFEST and Nov5 reserved source_freeze; reported integration5a071c1 unavailable as Git object; no claim about current running Windows state"
+}
