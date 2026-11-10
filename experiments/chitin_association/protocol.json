@@ -1,14 +1,34 @@
 {
-  "version": "CHITIN-association-20261110-v1-development",
+  "version": "CHITIN-association-20261110-v1-evaluation",
   "owner": "Ruslan Manov",
   "authorization": "Direct user instruction 2026-11-10 to execute the two Nov9 documents; no deployment",
-  "development": {"seed_start": 261110100, "n": 4},
-  "evaluation": {"seed_start": 261110900, "n": null},
+  "development": {
+    "seed_start": 261110100,
+    "n": 4
+  },
+  "evaluation": {
+    "seed_start": 261110900,
+    "n": 16,
+    "seed_end_inclusive": 261110915
+  },
   "coordination": {
     "horizon": 240,
-    "scenarios": ["open", "corridor", "dispersed", "threat"],
-    "groups": [3, 6],
-    "arms": ["A0", "A1", "A2", "A1_alignment"],
+    "scenarios": [
+      "open",
+      "corridor",
+      "dispersed",
+      "threat"
+    ],
+    "groups": [
+      3,
+      6
+    ],
+    "arms": [
+      "A0",
+      "A1",
+      "A2",
+      "A1_alignment"
+    ],
     "baseline": "SHA-verified Nov5 Windows ContextPolicy PURE (strong RoutePolicy reflex), original LocalWorld physics",
     "mechanism": "Target-only steering, 0.35 fixed cohesion; A2 applies identical cohesion only with observed enemies and neither crowded nor adjacent mountain; exploratory alignment add-on 0.20 from previously observed ally positions",
     "primary_estimand": "Mean across 8 fixed scenario/group cells per independent seed: A2 minus A1 surviving founder fraction at tick240 or absorbing terminal",
@@ -22,9 +42,22 @@
   },
   "deadlock": {
     "horizon": 240,
-    "development_geometries": ["head_on", "same_goal"],
-    "evaluation_geometries": ["head_on", "oblique", "corridor", "wall", "same_goal"],
-    "arms": ["D0", "D1", "D_no_separation"],
+    "development_geometries": [
+      "head_on",
+      "same_goal"
+    ],
+    "evaluation_geometries": [
+      "head_on",
+      "oblique",
+      "corridor",
+      "wall",
+      "same_goal"
+    ],
+    "arms": [
+      "D0",
+      "D1",
+      "D_no_separation"
+    ],
     "scope": "Two-agent actual movement subsystem, fixed goals; original separation, obstacle projection and energy cost; no metabolism/combat/reproduction. Whole application/window symptom is not independently observed.",
     "mechanism": "D1 adds only a retained local right-side waypoint after8 observed no-progress intervals and nearby ally, duration16 ticks; no UID priority, no free movement",
     "primary_estimand": "D1-D0 fraction of both agents reaching within0.4 of own goal by240 ticks, averaged per seed over four opposing-goal geometries",
@@ -35,7 +68,43 @@
     "selection_rule": "Use same N as coordination for paired clusters; no evaluation-driven adaptation. Fixed targets already rule out target-switching as necessary cause. No separate cohesion term exists inside movement kernel.",
     "decision_rule": "Candidate evidence only if success improves without worsening arrival fairness or close-contact risk; preserve all adverse cases; no production deployment."
   },
-  "statistics": {"unit": "seed cluster", "families": "coordination and deadlock are separate prespecified primary contrasts; neither is a global confirmatory claim", "analysis": "paired cluster means; two-sided95% t interval; sign/paired resampling diagnostic; secondary exploratory", "stopping": "one pass at frozen N, no interim selection", "exclusions": "none; invalid/incomplete runs retained and separately reported"},
-  "resources": {"cpu_cap_each_seconds": 2400, "development_cpu_cap_seconds": 180, "rss_cap_mib": 2048, "paid_api_calls": 0, "music_or_production_mutation": false},
-  "source_boundary": "Windows15-file frozen source hashes verified against Drive PACKAGE_MANIFEST and Nov5 reserved source_freeze; reported integration5a071c1 unavailable as Git object; no claim about current running Windows state"
+  "statistics": {
+    "unit": "seed cluster",
+    "families": "coordination and deadlock are separate prespecified primary contrasts; neither is a global confirmatory claim",
+    "analysis": "paired cluster means; two-sided95% t interval; sign/paired resampling diagnostic; secondary exploratory",
+    "stopping": "one pass at frozen N, no interim selection",
+    "exclusions": "none; invalid/incomplete runs retained and separately reported"
+  },
+  "resources": {
+    "cpu_cap_each_seconds": 2400,
+    "development_cpu_cap_seconds": 180,
+    "rss_cap_mib": 2048,
+    "paid_api_calls": 0,
+    "music_or_production_mutation": false
+  },
+  "source_boundary": "Windows15-file frozen source hashes verified against Drive PACKAGE_MANIFEST and Nov5 reserved source_freeze; reported integration5a071c1 unavailable as Git object; no claim about current running Windows state",
+  "selection_receipt": {
+    "development_seeds": [
+      261110100,
+      261110101,
+      261110102,
+      261110103
+    ],
+    "paired_seed_sd": 0.07216878364870322,
+    "sd_floor": 0.25,
+    "n_formula_raw": 10.671111111111111,
+    "rounded_N": 16,
+    "coordination_pilot_cpu_seconds": 47.945354909,
+    "projection_at_N16_seconds": 191.781419636,
+    "instrumentation_factor_budget": 2,
+    "projection_with_factor_seconds": 383.562839272,
+    "power_claim": "none; bounded precision screen",
+    "changed_after_pilot": "additional movement raw ledger only; no policy or scenario tuning",
+    "held_out_geometries": [
+      "oblique",
+      "corridor",
+      "wall"
+    ],
+    "decision": "execute once atN16 and report any precision failure"
+  }
 }

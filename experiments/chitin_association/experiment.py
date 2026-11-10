@@ -96,6 +96,7 @@ class InstrumentedWorld(context.ContextWorld):
         self.motion = Counter()
         self.last_progress = defaultdict(lambda: deque(maxlen=12))
         self.action_rows = []
+        self.motion_rows = []
         super().__init__(*args, **kwargs)
 
     def _environment(self):
@@ -151,6 +152,8 @@ class InstrumentedWorld(context.ContextWorld):
         if allies:
             self.motion['nearest_distance_sum'] += min(engine.dist(a, b) for b in allies)
             self.motion['nearest_distance_count'] += 1
+        self.motion_rows.append({'tick':self.tick,'uid':a.uid,'before':list(before),'after':[a.x,a.y,a.energy],
+            'target':target,'close_contact':bool(close),'nearest_ally':min((engine.dist(a,b) for b in allies),default=None)})
 
 
 def mountain(uid, x, y, radius=4.):
@@ -205,9 +208,11 @@ def run_coordination(seed, scenario, group, arm, horizon, emit):
          'wall_seconds':time.perf_counter()-wall,'initial_energy':initial_energy,
          'final_energy':sum(a.energy for a in final),'final_health':sum(a.health for a in final),
          'remaining_ore':sum(n.amount for n in w.nodes),'endpoint_censored':False,
+         'remaining_reserve':w.reserve,'initial_metal':w.metal_initial,
+         'base_metal':sum(b.core_metal+b.metal_stock for b in w.bases),
          'termination':'absorbing' if w._imperial_done else 'cutoff'}
     emit({'type':'coordination_trace', 'key':[seed,scenario,group,arm], 'decisions':w.action_rows,
-          'intervals':w.records,'final_agents':[{'uid':a.uid,'faction':a.faction,'health':a.health,'energy':a.energy,'metal':a.metal,'position':[a.x,a.y]} for a in w.agents]})
+          'intervals':w.records,'motion':w.motion_rows,'final_agents':[{'uid':a.uid,'faction':a.faction,'health':a.health,'energy':a.energy,'metal':a.metal,'position':[a.x,a.y]} for a in w.agents]})
     return row
 
 
