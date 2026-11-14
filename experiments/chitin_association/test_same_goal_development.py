@@ -5,8 +5,8 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from . import experiment as base
-from . import same_goal_development as candidate
+from experiments.chitin_association import experiment as base
+from experiments.chitin_association import same_goal_development as candidate
 
 
 class ArrivalLatchTests(unittest.TestCase):
