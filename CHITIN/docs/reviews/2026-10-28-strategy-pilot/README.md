@@ -1,0 +1,9 @@
+# 28 October 2026 strategy pilot: evidence and reproduction
+
+This directory preserves the registered pilot, the exact executed script, the descriptive summary and the independently reviewed report. The pilot does not establish a strategic advantage and is not a production policy.
+
+The full output is `C:\Users\rmanov\Downloads\CHITIN-strategy-lab-20261028\results.json` (SHA256 `e5de070bdff6607e30728a3ebd37c915abbed6afbd4c9a7f5d56016f00bd29b8`). It contains the 16 trial records and their events; it is not a complete world snapshot. The original 2.0.1 runtime used by the pilot is preserved at `C:\Users\rmanov\Downloads\CHITIN-2.0.1-20261026\CHITIN\battle_evolution.py` (SHA256 `a8f7f74ab9ca00d24369c985281b5340d2df461d14cd364a5c33e57fda2849fe`). Verify these hashes before use. Both paths are local evidence locations, not portable assets.
+
+The frozen script is preserved unchanged (SHA256 `dc634034154cd5210d0e77fef1af8ede7cd2da77795e667d00588ccb990ee4a5`). It embeds the then-current repository path and writes `results.json` and `summary.json` beside itself. The repository runtime may since have changed: the script intentionally refuses to run unless its source has the registered runtime hash. To reproduce without overwriting evidence, copy the script to a new output directory, change `SRC` in that **copy** to point at the preserved original runtime, verify its full hash, and launch under a parent process with BelowNormal priority; check the actual child priority. The new script hash must be recorded alongside the new output. The completed pilot actually ran at Normal priority, as documented in `REPORT.md`.
+
+The raw evidence remains at the absolute local path above. Moving or cleaning Downloads requires preserving it separately; this Git commit alone cannot reconstruct those observed trial records.

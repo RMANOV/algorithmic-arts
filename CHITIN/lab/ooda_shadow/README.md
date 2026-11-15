@@ -1,0 +1,19 @@
+# CHITIN OODA shadow: one-decision evidence fixture
+
+This is a **small offline prototype**, not Predictive OODA Memory OS v1.1, an autonomous agent, an experimental proof of strategic advantage, or an integration with the live GUI or production SQLite memory. It has no networking, model-generated commands, tool dispatch, policy mutation or messaging. The only intended write is a **new** local JSONL file chosen by the operator; existing files are never overwritten. Run it on an isolated research copy, not by attaching it to an open simulation.
+
+Sources: [Predictive OODA Memory OS v1.1](https://drive.google.com/file/d/14pl1nfHZdhUTTTWBcEIYWUSKDtyQqLZ8/view) and [CHITIN strategic assessment](https://drive.google.com/file/d/1-am0cKoWsvAtuz0ZzZF4YhBCscgoMKxd/view). The specification is a design contract and explicitly does not claim completed runtime integration. This fixture implements only a narrow research slice of its evidence separation.
+
+Example from the repo, using a new path under Downloads:
+
+```
+python -B CHITIN/lab/ooda_shadow/shadow.py --seed 42 --out C:/Users/rmanov/Downloads/ooda-shadow-seed42.jsonl
+```
+
+The runner creates a fresh `ImperialWorld` in its own process, captures **one** decision and finite continuation, never acts on the live GUI, and repeats the same isolated model run to check determinism. It records game seed, episode, tick, knowledge cutoff, actor and locally available actions, hashes of the two runtime source files, and observed local fields. It appends a frozen rule for each candidate plus `__WAIT_BASELINE__` before observing the actual action, then the real action, the outcome at exactly tick+5 or an explicit unavailable/censored status, and a receipt with hashes of the first and second run. The wait entry is a **non-executable reference**, not a claim that a physical safe WAIT exists.
+
+Each rule currently has `probability: null`: it is an *unmodeled schema fixture*, not a real conditional prediction, calibrated belief or oracle. It only demonstrates a precommitted resolution target. Neither an unelected action nor the non-executable wait is assessed as observed. An unavailable channel and measurements outside the exact horizon remain unresolved; explicit early termination is censored. No Brier or score is calculated. Capturing one decision is deliberately incomplete; bounded buffers and this file are not the full history of an existing world.
+
+`shadow.replay(path, expected_head=...)` reconstructs states without rerunning the model or executing any effect. The run prints the final head so an independent party can store it **separately** and later supply it as `expected_head`; without an externally pinned head the chain only checks internal consistency. The runner's immediate readback uses the head just returned by its own writer, and `matches_caller_supplied_head` does not mean external anchoring. A local owner can rewrite the entire file and recompute ordinary SHA-256 hashes, or delete it; this is not authenticated, immutable storage. `verified_true/false` means that the recorded *same-model deterministic rerun* matched, not that a different human, service, or external source verified the outcome. The receipt stores both witness hashes, but replay trusts the recorded receipt and cannot prove the rerun occurred. A mismatched rerun is `invalidated`.
+
+The file format uses canonical JSON, sequential hashes, an incomplete-tail check, a 32 KiB record cap, 128-record cap and 1 MiB total cap. Single writer only: no locks, concurrency protocol, recovery, transaction guarantee, distributed exactly-once claim or silently repairing a partial tail. A crash may leave partial evidence and should be treated as a failed run. The fixture does not evaluate economic outcomes, censoring beyond the documented statuses, equal computation budgets, maturity of offspring, causal improvement, authority grants, or fairness across roles/regimes.
