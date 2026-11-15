@@ -417,9 +417,9 @@ class LearnedEmpireApp(live.OodaApp):
         self.journal = self.session
         self.view = empire.EmpireView(self.ink)
         self.root.title("CHITIN — LEARNED OODA + LOCAL EMPIRE | EXPERIMENTAL")
-        # Four metric lines plus the existing clock and date must all remain
-        # visible at smaller supported window sizes.
-        self.clock_frame.configure(height=144)
+        # Let the actual clock/date/metrics requests determine the bar height;
+        # font metrics vary across Tk versions and platforms.
+        self.clock_frame.pack_propagate(True)
 
     def _set_context(self, world):
         self.session.context = {
