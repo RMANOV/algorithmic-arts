@@ -591,7 +591,7 @@ class EmpireView(local.LocalView):
         policy = world._local_policies.get(agent.uid)
         imperial_policy = getattr(policy, "empire", None) or policy
         goal = getattr(imperial_policy, "goal", None)
-        strategy = (
+        strategy = getattr(policy, "card_label", None) or (
             "INSTINCT"
             if getattr(policy, "uses_empire", True) is False
             else getattr(imperial_policy, "strategy", world.strategy).upper()
