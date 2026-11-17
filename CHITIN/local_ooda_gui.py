@@ -124,6 +124,8 @@ class OodaApp(engine.BattleApp):
 
     # An ``epoch_log.EpochLog``; the window writes no file unless one is set.
     epoch_log = None
+    # Why the log stopped, if it did; kept for the rest of the run.
+    epoch_log_error = ""
 
     def _epoch_counters(self):
         j = self.journal
@@ -137,8 +139,9 @@ class OodaApp(engine.BattleApp):
             self.epoch_log.write(
                 world, outcome, self._world_run, self._epoch_counters()
             )
-        except Exception:
+        except Exception as error:
             self.epoch_log = None
+            self.epoch_log_error = f"{type(error).__name__}: {error}"
             return "  ·  EPOCH LOG STOPPED"
         return ""
 
@@ -259,18 +262,21 @@ class OodaApp(engine.BattleApp):
             if self.world._in_native_step:
                 return
             self.journal.cutoff(self.world.tick, "manual_epoch_censored")
-            self._record_epoch(self.world, "manual_epoch")
+            logged = self._record_epoch(self.world, "manual_epoch")
             self.world.advance_episode()
             self._set_context(self.world)
         else:
             self.journal.cutoff(self.world.tick, "manual_reset_censored")
-            self._record_epoch(self.world, "manual_reset")
+            logged = self._record_epoch(self.world, "manual_reset")
             old = self.world
             self.world = self._new_world(
                 seed=(old.seed + 1) % (2**32),
                 max_agents=old.max_agents,
                 episode_ticks=old.episode_ticks,
             )
+        if logged:
+            self._notice = "EPOCH LOG STOPPED"
+            self._notice_until = time.perf_counter() + 15.0
         self.focus_uid = None
         self.credit = 0.0
         self._last = time.perf_counter()

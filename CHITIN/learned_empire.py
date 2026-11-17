@@ -14,7 +14,9 @@ import copy
 from dataclasses import asdict
 import json
 import math
+import os
 import random
+import sys
 import time
 
 import battle_evolution as engine
@@ -505,13 +507,20 @@ class LearnedEmpireApp(live.OodaApp):
         censored = sum(
             v for k, v in outcomes.items() if k not in ("observed_alive", "death")
         )
+        # A stopped epoch log stays on screen, on a line of its own, until the
+        # window closes: the notice alone is gone after fifteen seconds.
+        stopped = (
+            f"\nEPOCH LOG STOPPED · {self.epoch_log_error[:90]}"
+            if self.epoch_log_error
+            else ""
+        )
         self.metrics_label.configure(
             text=(
                 f"EXPERIMENT · LEARNED OODA {self.focal_faction} · INSTINCT {self.instinct_faction} · ENGINEERED EMPIRE / LEGAL ACTIONS{self._c1_note}\n"
                 f"EVALUATIONS {counts['evaluations']} · UNKNOWN {counts['status_unknown']} · SINGLE {counts['status_single_sample']} · READY {counts['status_observed']} · APPLIED {counts['model_applied']}\n"
                 f"CHANGED ACTION {counts['changed_action']} / TARGET {counts['changed_target']} · ATTEMPTS {counts['changed_with_attempt']} / EFFECTS {counts['changed_with_effect']}\n"
                 f"OWN SAMPLES {counts['accepted_own_samples']} · CONTACT DELIVERIES {counts['contact_deliveries']} · 5-TICK ALIVE {outcomes['observed_alive']} / DEATH {outcomes['death']} / CENSORED {censored}"
-                f" · PENDING {len(self.session.pending)}"
+                f" · PENDING {len(self.session.pending)}{stopped}"
             )
         )
 
@@ -545,6 +554,8 @@ class LearnedEmpireApp(live.OodaApp):
                     "local_events": list(self.world.local_events),
                     "learned_session": self.session.snapshot(),
                 }
+                if self.hunter_factions:
+                    payload["c1_hunter_factions"] = list(self.hunter_factions)
                 with open(path, "w", encoding="utf-8") as output:
                     json.dump(
                         payload, output, ensure_ascii=False, allow_nan=False, indent=2
@@ -589,7 +600,13 @@ def main(argv=None):
         hunters = parse_hunter_factions(args.c1_hunters)
     except ValueError:
         parser.error('--c1-hunters takes "all" or a comma list of factions 0..5')
-    log = epoch_log.EpochLog(args.epoch_log_dir) if args.epoch_log_dir else None
+    log = None
+    if args.epoch_log_dir:
+        try:  # a directory that cannot be used is refused now, not hours later
+            os.makedirs(args.epoch_log_dir, exist_ok=True)
+        except OSError as error:
+            parser.error(f"--epoch-log-dir cannot be used: {error}")
+        log = epoch_log.EpochLog(args.epoch_log_dir)
     if args.steps:
         world = LearnedImperialWorld(
             seed=args.seed,
@@ -604,15 +621,18 @@ def main(argv=None):
             if world._imperial_done:
                 break
         if log and world._imperial_done:
-            log.write(
-                world,
-                "winner" if world.terminal_winner is not None else "extinct",
-                1,
-                {
-                    "counts": dict(world.session.counts),
-                    "outcomes": dict(world.session.outcomes),
-                },
-            )
+            try:
+                log.write(
+                    world,
+                    "winner" if world.terminal_winner is not None else "extinct",
+                    1,
+                    {
+                        "counts": dict(world.session.counts),
+                        "outcomes": dict(world.session.outcomes),
+                    },
+                )
+            except Exception as error:  # the finished run is still reported
+                print(f"epoch log not written: {error}", file=sys.stderr)
         print(
             "tick",
             world.tick,

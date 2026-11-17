@@ -1,10 +1,14 @@
 import contextlib
 import importlib
 import io
+import json
 import random
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "CHITIN"))
@@ -12,6 +16,7 @@ sys.path.insert(0, str(ROOT / "CHITIN"))
 epoch_log = importlib.import_module("epoch_log")
 hunter_policy = importlib.import_module("hunter_policy")
 learned_empire = importlib.import_module("learned_empire")
+local_empire = importlib.import_module("local_empire")
 local_world = importlib.import_module("local_world")
 
 
@@ -162,6 +167,73 @@ class HunterRuleTests(unittest.TestCase):
             (decision.action, decision.reason), ("RETREAT", "visible hazard")
         )
 
+    # ---- which prey: score = distance + 0.05 x health, lower is better ------------
+    def test_prefers_a_forager_to_a_hunter_less_than_six_units_nearer(self):
+        forager = prey(x=60.0, uid=21)  # 10 + 3.5
+        decision = self.decide(
+            enemies=(prey(x=56.0, uid=22, trophic="hunter"), forager)  # 6 + 3.5 + 6
+        )
+        self.assertEqual((decision.target, self.policy.target), ((60.0, 30.0), 21))
+        self.policy = hunter_policy.HunterPolicy()
+        decision = self.decide(
+            enemies=(prey(x=53.0, uid=22, trophic="hunter"), forager)  # 3 + 3.5 + 6
+        )
+        self.assertEqual((decision.target, self.policy.target), ((53.0, 30.0), 22))
+
+    def test_keeps_the_prey_it_is_committed_to(self):
+        first = prey(x=60.0, uid=21)
+        self.decide(tick=300, enemies=(first,))
+        # a newcomer two units nearer: 11.5 against 13.5 - 3 for commitment
+        decision = self.decide(tick=310, enemies=(first, prey(x=58.0, uid=22)))
+        self.assertEqual((decision.target, self.policy.target), ((60.0, 30.0), 21))
+        # four units nearer is enough: 9.5 against 10.5
+        decision = self.decide(tick=320, enemies=(first, prey(x=56.0, uid=22)))
+        self.assertEqual((decision.action, self.policy.target), ("RAID", 22))
+
+    def test_equal_prey_are_separated_by_the_lower_uid(self):
+        left, right = prey(x=40.0, uid=25), prey(x=60.0, uid=30)
+        for enemies in ((left, right), (right, left)):
+            self.policy = hunter_policy.HunterPolicy()
+            decision = self.decide(enemies=enemies)
+            self.assertEqual((decision.target, self.policy.target), ((40.0, 30.0), 25))
+
+    def test_the_risk_estimate_separates_affordable_from_unaffordable_prey(self):
+        # Health 40 leaves 20 above the floor. Prey stands until it is weaker than
+        # 0.88 x 40 = 35.2, so it costs (health - 35.2) / 4.8 blows of 3.6 / 1.55
+        # (forager) or 4.8 / 1.55 (hunter): the limits are 76.5 and 66.2.
+        for trophic, affordable, too_costly in (
+            ("forager", 76.0, 77.0),
+            ("hunter", 66.0, 67.0),
+        ):
+            with self.subTest(trophic=trophic):
+                self.policy = hunter_policy.HunterPolicy()
+                target = prey(x=55.0, health=affordable, trophic=trophic)
+                self.assertEqual(
+                    self.decide(health=40.0, enemies=(target,)).reason, "hunter: pursue"
+                )
+                self.policy = hunter_policy.HunterPolicy()
+                target = prey(x=55.0, health=too_costly, trophic=trophic)
+                self.assertEqual(
+                    self.decide(health=40.0, enemies=(target,)).reason,
+                    "hunter: avoid a losing fight",
+                )
+
+    def test_the_constants_are_those_of_the_evaluated_rule(self):
+        """The results quoted in the module's docstring were measured with these."""
+        rule = hunter_policy
+        self.assertEqual(
+            (rule.FLEE_RATIO, rule.HEALTH_FLOOR, rule.GIVE_UP, rule.BAN),
+            (0.88, 20.0, 70, 100),
+        )
+        self.assertEqual(
+            (rule.LOST_TTL, rule.SIGHTING_TTL, rule.MY_HIT, rule.BODY_METAL),
+            (40, 90, 4.8, 6.0),
+        )
+        self.assertEqual(rule.RAID_SPEED, 0.29 * 1.35)
+        self.assertEqual(
+            rule.HIT_ON_ME_SHIELDED, {"forager": 3.6 / 1.55, "hunter": 4.8 / 1.55}
+        )
+
 
 def world_with(hunter_factions, seed=77):
     return learned_empire.LearnedImperialWorld(
@@ -235,8 +307,40 @@ class OptInTests(unittest.TestCase):
             self.assertIsNone(world._local_policies[agent.uid].card_label)
 
 
-class WindowTests(unittest.TestCase):
-    """One real window, never shown: the flags reach the screen and the log."""
+class CardTests(unittest.TestCase):
+    """What the unit card draws, with a pen that only records the text."""
+
+    def test_the_card_names_the_rule_only_for_the_named_factions_hunters(self):
+        world = world_with((2,))
+        for _ in range(40):
+            world.step()
+        texts = []
+        pen = SimpleNamespace(
+            rect=lambda *args, **kwargs: None,
+            text=lambda *args, **kwargs: texts.append(str(args[2])),
+        )
+        view = local_empire.EmpireView(pen)
+
+        def card(agent):
+            texts.clear()
+            view._decision_card(agent, world, 1280, 800)
+            return " | ".join(texts)
+
+        hunters = [a for a in world.agents if a.trophic == "hunter"]
+        named = [a for a in hunters if a.faction == 2]
+        others = [a for a in hunters if a.faction != 2]
+        foragers = [a for a in world.agents if a.trophic == "forager"]
+        self.assertTrue(named and others and foragers)
+        for agent in named:
+            self.assertIn(f"#{agent.uid} / C1 HUNTER", card(agent))
+        for agent in others + foragers:
+            self.assertNotIn("C1 HUNTER", card(agent))
+
+
+class WindowCase(unittest.TestCase):
+    """One real window, never shown."""
+
+    hunters = ()
 
     def setUp(self):
         import tkinter as tk
@@ -247,7 +351,7 @@ class WindowTests(unittest.TestCase):
             self.skipTest(f"no display: {error}")
         self.root.withdraw()
         self.app = learned_empire.LearnedEmpireApp(
-            seed=42, max_agents=60, root=self.root, hunter_factions=(0, 1, 2, 3, 4, 5)
+            seed=42, max_agents=60, root=self.root, hunter_factions=self.hunters
         )
         self.cancel_timer()
 
@@ -260,9 +364,42 @@ class WindowTests(unittest.TestCase):
         self.cancel_timer()
         self.app.close()
 
-    def test_header_names_the_rule_and_a_won_epoch_is_logged(self):
-        import tempfile
+    def export(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "export.json")
+            with mock.patch("tkinter.filedialog.asksaveasfilename", return_value=path):
+                self.app.export_json()
+            return json.loads(Path(path).read_text(encoding="utf-8"))
 
+
+class PlainWindowTests(WindowCase):
+    def test_without_the_flag_neither_header_nor_export_mentions_the_rule(self):
+        self.app.draw()
+        self.assertNotIn("C1", self.app.metrics_label.cget("text"))
+        self.assertNotIn("c1_hunter_factions", self.export())
+        self.assertEqual(self.app._notice, "Experiment exported")
+
+
+class WindowTests(WindowCase):
+    """The flags reach the screen, the export and the log."""
+
+    hunters = (0, 1, 2, 3, 4, 5)
+
+    def test_an_export_says_which_hunters_followed_the_rule(self):
+        self.assertEqual(self.export()["c1_hunter_factions"], [0, 1, 2, 3, 4, 5])
+
+    def test_a_stopped_log_stays_in_the_header(self):
+        app = self.app
+        app.draw()
+        self.assertNotIn("EPOCH LOG STOPPED", app.metrics_label.cget("text"))
+        app.epoch_log_error = "PermissionError: [Errno 13] denied"
+        app.draw()
+        self.assertEqual(
+            app.metrics_label.cget("text").splitlines()[-1],
+            "EPOCH LOG STOPPED · PermissionError: [Errno 13] denied",
+        )
+
+    def test_header_names_the_rule_and_a_won_epoch_is_logged(self):
         app = self.app
         self.assertEqual(app.world.policy.hunter_factions, frozenset(range(6)))
         app.draw()

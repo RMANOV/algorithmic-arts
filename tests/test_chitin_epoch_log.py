@@ -4,9 +4,11 @@ import io
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "CHITIN"))
@@ -135,13 +137,98 @@ class WindowHookTests(unittest.TestCase):
 
     def test_a_failing_log_is_dropped_and_never_raised(self):
         with tempfile.TemporaryDirectory() as directory:
-            blocker = Path(directory) / "occupied"
-            blocker.write_text("a file where the directory should be")
-            app = self.bare_app(epoch_log.EpochLog(blocker))
+            app = self.bare_app(epoch_log.EpochLog(blocked_directory(directory)))
             note = app._record_epoch(new_world(), "winner")
         self.assertIn("EPOCH LOG STOPPED", note)
         self.assertIsNone(app.epoch_log)
+        self.assertTrue(app.epoch_log_error)
         self.assertEqual(app._record_epoch(new_world(), "winner"), "")
+
+
+def blocked_directory(directory):
+    """A path no directory can be created at: a file is already there."""
+    blocker = Path(directory) / "occupied"
+    blocker.write_text("a file where the directory should be")
+    return blocker
+
+
+class EpochEndTests(unittest.TestCase):
+    """The N and R keys and the extinction branch, driven without a Tk window."""
+
+    def app(self, log):
+        app = local_ooda_gui.OodaApp.__new__(local_ooda_gui.OodaApp)
+        app.epoch_log = log
+        app._world_run = 1
+        app.journal = SimpleNamespace(
+            evaluations=0, outcomes={}, cutoff=lambda tick, label: None
+        )
+        app.world = new_world()
+        app._new_world = lambda seed, max_agents, episode_ticks: new_world(seed)
+        app._set_context = lambda world: None
+        app._motion = lambda: None
+        app.draw = lambda: None
+        app._activity_revision = 0
+        app._notice, app._notice_until = "", 0.0
+        # what frame() looks at before it ends an epoch
+        app.closed, app.running, app._visible, app.error = False, True, True, None
+        app.root = SimpleNamespace(state=lambda: "normal")
+        return app
+
+    def end_by_extinction(self, app):
+        app.world._imperial_done = True
+        with mock.patch.object(
+            local_ooda_gui.engine.BattleApp, "frame", return_value=None
+        ):
+            app.frame()
+
+    def test_the_n_and_r_keys_record_the_epoch_they_end(self):
+        for key, outcome in (("n", "manual_epoch"), ("r", "manual_reset")):
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as directory:
+                app = self.app(epoch_log.EpochLog(directory))
+                app._key(SimpleNamespace(keysym=key))
+                (record,) = read_lines(directory)
+                self.assertEqual((record["outcome"], record["seed"]), (outcome, 4821))
+                self.assertEqual((app._notice, app.epoch_log_error), ("", ""))
+                self.assertEqual(app.world.seed, 4821 + (key == "r"))
+
+    def test_a_log_that_fails_on_the_n_or_r_key_is_named(self):
+        for key in ("n", "r"):
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as directory:
+                app = self.app(epoch_log.EpochLog(blocked_directory(directory)))
+                app._key(SimpleNamespace(keysym=key))
+                self.assertIsNone(app.epoch_log)
+                self.assertEqual(app._notice, "EPOCH LOG STOPPED")
+                self.assertGreater(app._notice_until, time.perf_counter())
+                self.assertTrue(app.epoch_log_error)
+
+    def test_without_a_log_the_keys_leave_the_notice_alone(self):
+        for key in ("n", "r"):
+            with self.subTest(key=key):
+                app = self.app(None)
+                app._key(SimpleNamespace(keysym=key))
+                self.assertEqual((app._notice, app._notice_until), ("", 0.0))
+
+    def test_an_extinct_world_is_recorded_before_it_is_replaced(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = self.app(epoch_log.EpochLog(directory))
+            self.end_by_extinction(app)
+            (record,) = read_lines(directory)
+        self.assertEqual(
+            (record["outcome"], record["winner"], record["seed"]),
+            ("extinct", None, 4821),
+        )
+        self.assertEqual(app.world.seed, 4822)
+        self.assertEqual(app._notice, "WORLD 4821 EXTINCT  ·  NEW WORLD 4822")
+
+    def test_a_log_that_fails_at_extinction_is_named_in_the_notice(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = self.app(epoch_log.EpochLog(blocked_directory(directory)))
+            self.end_by_extinction(app)
+        self.assertIsNone(app.epoch_log)
+        self.assertEqual(
+            app._notice,
+            "WORLD 4821 EXTINCT  ·  NEW WORLD 4822  ·  EPOCH LOG STOPPED",
+        )
 
 
 class HeadlessFlagTests(unittest.TestCase):
@@ -169,6 +256,34 @@ class HeadlessFlagTests(unittest.TestCase):
         self.assertEqual(record["outcome"] == "winner", record["winner"] is not None)
         self.assertEqual(record["epoch_ticks"], record["tick"])
         self.assertIn("evaluations", record["counters"]["counts"])
+
+    def test_a_directory_that_cannot_be_used_is_refused_at_the_start(self):
+        errors = io.StringIO()
+        with tempfile.TemporaryDirectory() as directory:
+            blocker = blocked_directory(directory)
+            with (
+                contextlib.redirect_stderr(errors),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                learned_empire.main(["--steps", "5", "--epoch-log-dir", str(blocker)])
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn("--epoch-log-dir cannot be used", errors.getvalue())
+
+    def test_a_finished_headless_epoch_is_reported_even_if_the_log_fails(self):
+        errors = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.object(
+                epoch_log.EpochLog, "write", side_effect=OSError("disk full")
+            ),
+            contextlib.redirect_stderr(errors),
+        ):
+            code, printed = self.run_main(
+                "--steps", "60000", "--epoch-log-dir", directory
+            )
+        self.assertEqual(code, 0)
+        self.assertIn("tick ", printed)
+        self.assertIn("epoch log not written: disk full", errors.getvalue())
 
 
 if __name__ == "__main__":
