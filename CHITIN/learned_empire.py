@@ -18,6 +18,7 @@ import random
 import time
 
 import battle_evolution as engine
+import epoch_log
 import local_empire as empire
 import local_ooda_gui as live
 import local_world as local
@@ -428,6 +429,12 @@ class LearnedEmpireApp(live.OodaApp):
             "world_episode": world.episode,
         }
 
+    def _epoch_counters(self):
+        return {
+            "counts": dict(self.session.counts),
+            "outcomes": dict(self.session.outcomes),
+        }
+
     def _new_world(self, seed, max_agents, episode_ticks):
         policy = LearnedCombinedPolicy(
             self.focal_faction, self.instinct_faction, self.empire_strategy
@@ -517,9 +524,16 @@ def main(argv=None):
     parser.add_argument("--faction", type=int, choices=range(6), default=1)
     parser.add_argument("--instinct-faction", type=int, choices=range(6), default=0)
     parser.add_argument("--steps", type=int, default=0)
+    parser.add_argument(
+        "--epoch-log-dir",
+        default=None,
+        help="append one JSON line per finished epoch to a file in this "
+        "directory (default: no file is written)",
+    )
     args = parser.parse_args(argv)
     if args.faction == args.instinct_faction or args.steps < 0:
         parser.error("factions must differ and steps must be nonnegative")
+    log = epoch_log.EpochLog(args.epoch_log_dir) if args.epoch_log_dir else None
     if args.steps:
         world = LearnedImperialWorld(
             seed=args.seed,
@@ -533,6 +547,16 @@ def main(argv=None):
             world.step()
             if world._imperial_done:
                 break
+        if log and world._imperial_done:
+            log.write(
+                world,
+                "winner" if world.terminal_winner is not None else "extinct",
+                1,
+                {
+                    "counts": dict(world.session.counts),
+                    "outcomes": dict(world.session.outcomes),
+                },
+            )
         print(
             "tick",
             world.tick,
@@ -544,13 +568,15 @@ def main(argv=None):
             dict(world.session.outcomes),
         )
         return 0
-    LearnedEmpireApp(
+    app = LearnedEmpireApp(
         seed=args.seed,
         max_agents=60,
         focal_faction=args.faction,
         instinct_faction=args.instinct_faction,
         strategy=args.strategy,
-    ).run()
+    )
+    app.epoch_log = log
+    app.run()
     return 0
 
 
