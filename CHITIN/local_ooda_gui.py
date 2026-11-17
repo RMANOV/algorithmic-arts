@@ -122,6 +122,29 @@ class LiveJournal(lab.Journal):
 class OodaApp(engine.BattleApp):
     """One forecast-selected faction; other factions use local reactive rules."""
 
+    # An ``epoch_log.EpochLog``; the window writes no file unless one is set.
+    epoch_log = None
+    # Why the log stopped, if it did; kept for the rest of the run.
+    epoch_log_error = ""
+
+    def _epoch_counters(self):
+        j = self.journal
+        return {"evaluations": j.evaluations, "outcomes": dict(j.outcomes)}
+
+    def _record_epoch(self, world, outcome):
+        """Record the ending epoch; a failing log is dropped, never raised."""
+        if self.epoch_log is None:
+            return ""
+        try:
+            self.epoch_log.write(
+                world, outcome, self._world_run, self._epoch_counters()
+            )
+        except Exception as error:
+            self.epoch_log = None
+            self.epoch_log_error = f"{type(error).__name__}: {error}"
+            return "  ·  EPOCH LOG STOPPED"
+        return ""
+
     def __init__(self, *args, focal_faction=0, **kwargs):
         if focal_faction not in range(6):
             raise ValueError("focal faction must be between 0 and 5")
@@ -239,16 +262,21 @@ class OodaApp(engine.BattleApp):
             if self.world._in_native_step:
                 return
             self.journal.cutoff(self.world.tick, "manual_epoch_censored")
+            logged = self._record_epoch(self.world, "manual_epoch")
             self.world.advance_episode()
             self._set_context(self.world)
         else:
             self.journal.cutoff(self.world.tick, "manual_reset_censored")
+            logged = self._record_epoch(self.world, "manual_reset")
             old = self.world
             self.world = self._new_world(
                 seed=(old.seed + 1) % (2**32),
                 max_agents=old.max_agents,
                 episode_ticks=old.episode_ticks,
             )
+        if logged:
+            self._notice = "EPOCH LOG STOPPED"
+            self._notice_until = time.perf_counter() + 15.0
         self.focus_uid = None
         self.credit = 0.0
         self._last = time.perf_counter()
@@ -267,18 +295,20 @@ class OodaApp(engine.BattleApp):
             if old.terminal_winner is not None:
                 self.journal.cutoff(old.tick, "winner_censored")
                 name = old.factions[old.terminal_winner].name
+                logged = self._record_epoch(old, "winner")
                 old.advance_episode()
                 self._set_context(old)
-                self._notice = f"{name} WINS  ·  NEW EPOCH {old.episode}"
+                self._notice = f"{name} WINS  ·  NEW EPOCH {old.episode}{logged}"
             else:
                 self.journal.cutoff(old.tick, "extinction_censored")
+                logged = self._record_epoch(old, "extinct")
                 self.world = self._new_world(
                     seed=(old.seed + 1) % (2**32),
                     max_agents=old.max_agents,
                     episode_ticks=old.episode_ticks,
                 )
                 self._notice = (
-                    f"WORLD {old.seed} EXTINCT  ·  NEW WORLD {self.world.seed}"
+                    f"WORLD {old.seed} EXTINCT  ·  NEW WORLD {self.world.seed}{logged}"
                 )
             self.focus_uid = None
             self.credit = 0.0

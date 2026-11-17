@@ -14,10 +14,14 @@ import copy
 from dataclasses import asdict
 import json
 import math
+import os
 import random
+import sys
 import time
 
 import battle_evolution as engine
+import epoch_log
+import hunter_policy
 import local_empire as empire
 import local_ooda_gui as live
 import local_world as local
@@ -27,10 +31,28 @@ MAX_RECORDS = 256
 HORIZON = 5
 
 
+def parse_hunter_factions(text):
+    """``""`` selects no faction, ``"all"`` every one, ``"0,3"`` those two."""
+    text = (text or "").strip().lower()
+    if not text:
+        return ()
+    if text == "all":
+        return tuple(range(6))
+    factions = tuple(sorted({int(part) for part in text.split(",")}))
+    if not all(faction in range(6) for faction in factions):
+        raise ValueError("hunter factions must be in 0..5")
+    return factions
+
+
 class LearnedCombinedPolicy:
     """A personal imperial strategy and a personal observed-feedback model."""
 
-    def __init__(self, focal_faction=1, instinct_faction=0, strategy="mixed"):
+    def __init__(
+        self, focal_faction=1, instinct_faction=0, strategy="mixed", hunter_factions=()
+    ):
+        self.hunter_factions = frozenset(hunter_factions)
+        if not self.hunter_factions <= set(range(6)):
+            raise ValueError("hunter factions must be in 0..5")
         if focal_faction not in range(6) or instinct_faction not in range(6):
             raise ValueError("factions must be in 0..5")
         if focal_faction == instinct_faction or strategy not in (
@@ -48,6 +70,10 @@ class LearnedCombinedPolicy:
         self.uses_empire = None
         self.reflex = local.LocalPolicy()
         self.learner = learned.LearnedPolicy()
+        # Opt-in: hunters of the chosen factions follow the C1 hunting rule
+        # instead of their faction's controller. Off unless factions are named.
+        self.hunter = hunter_policy.HunterPolicy() if self.hunter_factions else None
+        self.card_label = None
 
     def found_result(self, target, success, tick):
         if self.empire is not None:
@@ -57,6 +83,10 @@ class LearnedCombinedPolicy:
         return self.learner.observe(feedback)
 
     def select(self, obs, memory, rng):
+        if obs.trophic == "hunter" and obs.faction in self.hunter_factions:
+            self.uses_empire = False
+            self.card_label = "C1 HUNTER"
+            return self.hunter.select(obs, memory, rng)
         if obs.faction == self.instinct_faction:
             self.uses_empire = False
             return self.reflex.select(obs, memory, rng)
@@ -409,10 +439,25 @@ class LearnedImperialWorld(empire.LocalImperialWorld):
 
 class LearnedEmpireApp(live.OodaApp):
     def __init__(
-        self, *args, focal_faction=1, instinct_faction=0, strategy="mixed", **kwargs
+        self,
+        *args,
+        focal_faction=1,
+        instinct_faction=0,
+        strategy="mixed",
+        hunter_factions=(),
+        **kwargs,
     ):
         self.session = LearnedSession()
         self.instinct_faction, self.empire_strategy = instinct_faction, strategy
+        self.hunter_factions = tuple(sorted(hunter_factions))
+        self._c1_note = ""
+        if self.hunter_factions:
+            named = (
+                "ALL"
+                if len(self.hunter_factions) == 6
+                else ",".join(map(str, self.hunter_factions))
+            )
+            self._c1_note = f" · C1 HUNTERS {named}"
         super().__init__(*args, focal_faction=focal_faction, **kwargs)
         self.journal = self.session
         self.view = empire.EmpireView(self.ink)
@@ -428,9 +473,18 @@ class LearnedEmpireApp(live.OodaApp):
             "world_episode": world.episode,
         }
 
+    def _epoch_counters(self):
+        return {
+            "counts": dict(self.session.counts),
+            "outcomes": dict(self.session.outcomes),
+        }
+
     def _new_world(self, seed, max_agents, episode_ticks):
         policy = LearnedCombinedPolicy(
-            self.focal_faction, self.instinct_faction, self.empire_strategy
+            self.focal_faction,
+            self.instinct_faction,
+            self.empire_strategy,
+            self.hunter_factions,
         )
         world = LearnedImperialWorld(
             seed=seed,
@@ -453,13 +507,20 @@ class LearnedEmpireApp(live.OodaApp):
         censored = sum(
             v for k, v in outcomes.items() if k not in ("observed_alive", "death")
         )
+        # A stopped epoch log stays on screen, on a line of its own, until the
+        # window closes: the notice alone is gone after fifteen seconds.
+        stopped = (
+            f"\nEPOCH LOG STOPPED · {self.epoch_log_error[:90]}"
+            if self.epoch_log_error
+            else ""
+        )
         self.metrics_label.configure(
             text=(
-                f"EXPERIMENT · LEARNED OODA {self.focal_faction} · INSTINCT {self.instinct_faction} · ENGINEERED EMPIRE / LEGAL ACTIONS\n"
+                f"EXPERIMENT · LEARNED OODA {self.focal_faction} · INSTINCT {self.instinct_faction} · ENGINEERED EMPIRE / LEGAL ACTIONS{self._c1_note}\n"
                 f"EVALUATIONS {counts['evaluations']} · UNKNOWN {counts['status_unknown']} · SINGLE {counts['status_single_sample']} · READY {counts['status_observed']} · APPLIED {counts['model_applied']}\n"
                 f"CHANGED ACTION {counts['changed_action']} / TARGET {counts['changed_target']} · ATTEMPTS {counts['changed_with_attempt']} / EFFECTS {counts['changed_with_effect']}\n"
                 f"OWN SAMPLES {counts['accepted_own_samples']} · CONTACT DELIVERIES {counts['contact_deliveries']} · 5-TICK ALIVE {outcomes['observed_alive']} / DEATH {outcomes['death']} / CENSORED {censored}"
-                f" · PENDING {len(self.session.pending)}"
+                f" · PENDING {len(self.session.pending)}{stopped}"
             )
         )
 
@@ -493,6 +554,8 @@ class LearnedEmpireApp(live.OodaApp):
                     "local_events": list(self.world.local_events),
                     "learned_session": self.session.snapshot(),
                 }
+                if self.hunter_factions:
+                    payload["c1_hunter_factions"] = list(self.hunter_factions)
                 with open(path, "w", encoding="utf-8") as output:
                     json.dump(
                         payload, output, ensure_ascii=False, allow_nan=False, indent=2
@@ -517,22 +580,59 @@ def main(argv=None):
     parser.add_argument("--faction", type=int, choices=range(6), default=1)
     parser.add_argument("--instinct-faction", type=int, choices=range(6), default=0)
     parser.add_argument("--steps", type=int, default=0)
+    parser.add_argument(
+        "--epoch-log-dir",
+        default=None,
+        help="append one JSON line per finished epoch to a file in this "
+        "directory (default: no file is written)",
+    )
+    parser.add_argument(
+        "--c1-hunters",
+        default="",
+        metavar="FACTIONS",
+        help='hunters of these factions use the C1 hunting rule: "all" or a '
+        "comma list such as 0,3 (default: none)",
+    )
     args = parser.parse_args(argv)
     if args.faction == args.instinct_faction or args.steps < 0:
         parser.error("factions must differ and steps must be nonnegative")
+    try:
+        hunters = parse_hunter_factions(args.c1_hunters)
+    except ValueError:
+        parser.error('--c1-hunters takes "all" or a comma list of factions 0..5')
+    log = None
+    if args.epoch_log_dir:
+        try:  # a directory that cannot be used is refused now, not hours later
+            os.makedirs(args.epoch_log_dir, exist_ok=True)
+        except OSError as error:
+            parser.error(f"--epoch-log-dir cannot be used: {error}")
+        log = epoch_log.EpochLog(args.epoch_log_dir)
     if args.steps:
         world = LearnedImperialWorld(
             seed=args.seed,
             auto=False,
             learning=False,
             policy=LearnedCombinedPolicy(
-                args.faction, args.instinct_faction, args.strategy
+                args.faction, args.instinct_faction, args.strategy, hunters
             ),
         )
         for _ in range(args.steps):
             world.step()
             if world._imperial_done:
                 break
+        if log and world._imperial_done:
+            try:
+                log.write(
+                    world,
+                    "winner" if world.terminal_winner is not None else "extinct",
+                    1,
+                    {
+                        "counts": dict(world.session.counts),
+                        "outcomes": dict(world.session.outcomes),
+                    },
+                )
+            except Exception as error:  # the finished run is still reported
+                print(f"epoch log not written: {error}", file=sys.stderr)
         print(
             "tick",
             world.tick,
@@ -544,13 +644,16 @@ def main(argv=None):
             dict(world.session.outcomes),
         )
         return 0
-    LearnedEmpireApp(
+    app = LearnedEmpireApp(
         seed=args.seed,
         max_agents=60,
         focal_faction=args.faction,
         instinct_faction=args.instinct_faction,
         strategy=args.strategy,
-    ).run()
+        hunter_factions=hunters,
+    )
+    app.epoch_log = log
+    app.run()
     return 0
 
 
