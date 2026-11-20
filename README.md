@@ -15,6 +15,8 @@ python series/11_screensaver.py --selftest
 
 Version 11 combines the eight original scenes with 52 earlier figures. On Windows it shows used and total RAM, free and total space per fixed volume, and temperatures from readable NVMe and SATA SSD sensors. Press `H` for details. Windows telemetry uses the standard library.
 
+Windows alerts use `psutil` (`python -m pip install psutil`). Version 11 starts a local observer that checks CPU, RAM, disk space and SSD temperatures every ten seconds. Amber marks a warning. A confirmed alarm makes only the affected indicator flash red and black. To keep monitoring with the window closed, run `pythonw series/local_health.py` at sign-in. Both entry points share one active observer.
+
 ---
 
 ## Self-Replicator Observatory

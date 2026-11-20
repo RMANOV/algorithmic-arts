@@ -104,6 +104,10 @@ def indicators(snapshot, *, show_capacity=False):
     # Native inventory on this workstation maps C: and D: to separate SSDs.
     # A missing measurement stays unknown; never copy the other drive temperature.
     if show_capacity:
+        if snapshot.get("alerts_ready") is False:
+            rows.append(
+                Indicator("alerts", "Аларми", "няма текуща оценка", "OBSERVATION")
+            )
         if not temperatures:
             rows.append(
                 Indicator("thermal:unknown", "Температура", "няма данни", "UNKNOWN")
