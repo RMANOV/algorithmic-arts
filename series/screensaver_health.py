@@ -1,6 +1,7 @@
 """Live screen metrics with optional alert levels and history from the observer."""
 
 from datetime import datetime
+from importlib.util import find_spec
 import os
 import shutil
 import threading
@@ -81,13 +82,15 @@ else:
 
 class ScreenHealthClient:
     def __init__(self):
-        # History is an optional integration provided by the workstation launcher.
-        try:
+        self._observer_stop = None
+        self._history = None
+        if os.name == "nt":
             from health_client import HealthClient
-        except ImportError:
-            self._history = None
-        else:
+            from local_health import start_observer
+
             self._history = HealthClient()
+            if find_spec("psutil") is not None:
+                self._observer_stop, _ = start_observer()
         self._live = {}
         self.stop = threading.Event()
         self._sampling_thread = threading.Thread(
@@ -101,6 +104,8 @@ class ScreenHealthClient:
 
     def close(self):
         self.stop.set()
+        if self._observer_stop is not None:
+            self._observer_stop.set()
         if self._history is not None:
             self._history.close()
 
@@ -158,6 +163,8 @@ class ScreenHealthClient:
 
     def snapshot(self):
         history = self._history.snapshot() if self._history is not None else {}
+        # Only the observer can supply alert levels; fresh gauges alone cannot.
+        history = {**history, "alerts_ready": bool(history.get("indicator_states"))}
         live = self._live
         if not 0 <= time.time() - live.get("observed", 0) <= STALE_S:
             return history
