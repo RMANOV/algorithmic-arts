@@ -7,9 +7,13 @@ No pygame. No numpy. No shaders. Just `tkinter`, `math`, and ideas that are olde
 ```bash
 python spectral_geometry.py            # windowed art / ambient display
 python spectral_geometry.py --selftest # headless render test, no screen needed
+python series/11_screensaver.py       # 60 scenes, randomized three-body orbits, live metrics
+python series/11_screensaver.py --selftest
 ```
 
 **Controls:** `Space` / `→` / mouse click — next scene · `←` — previous · `Esc` / `Q` — quit. Scenes auto-rotate every 7 minutes. Live clock + optional system telemetry (CPU/RAM, if `psutil` is present) make it a pleasant second-monitor ambient panel.
+
+Version 11 combines the eight original scenes with 52 earlier figures. On Windows it shows used and total RAM, free and total space per fixed volume, and temperatures from readable NVMe and SATA SSD sensors. Press `H` for details. Windows telemetry uses the standard library.
 
 ---
 
@@ -59,11 +63,11 @@ spectral_geometry.py     # the current piece: 8 scenes, windowed, selftest
 self_replicator.py       # interactive ecology, visual explanations, comparisons
 docs/self_replicator.md  # model assumptions, controls, experiments
 tests/                  # model regressions and optional native Tk smoke tests
-series/                  # the evolution: 01→09, fullscreen tkinter experiments
+series/                  # numbered editions through 11 and shared rendering/telemetry modules
 assets/                  # GIF/poster previews + the headless renderer that made them
 ```
 
-The `series/` folder is the archaeology — nine earlier screensavers (sacred geometry, 4D polytopes, walking creatures, wireframe terrain…) that led here. `assets/render_previews.py` re-renders every preview headlessly (Pillow used only for asset generation, never at runtime).
+The `series/` folder includes the earlier screensavers with sacred geometry, 4D polytopes, walking creatures and wireframe terrain. `assets/render_previews.py` re-renders every preview headlessly (Pillow used only for asset generation, never at runtime).
 
 ## License
 
