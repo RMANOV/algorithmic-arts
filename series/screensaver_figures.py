@@ -9,6 +9,105 @@ classic = import_module("09_screensaver")
 hsv_to_hex = classic.hsv_to_hex
 
 
+class ConcentricRings:
+    """Wide, nested rings that unfold about different axes through one center."""
+
+    name = "Concentric Rings"
+    _hold = 0.85
+    _unfold = 4.25
+    _distance = 4.0
+    _samples = tuple(
+        (math.cos(i * math.tau / 72), math.sin(i * math.tau / 72)) for i in range(72)
+    )
+    # Radius, hue, initial tilt and angular speed, from outermost to innermost.
+    _bands = (
+        (1.00, 0.75, 0.15, 0.08),
+        (0.87, 0.52, 0.36, 0.16),
+        (0.74, 0.66, 0.67, 0.23),
+        (0.61, 0.49, 0.85, 0.29),
+        (0.48, 0.86, 0.71, 0.39),
+        (0.35, 0.10, 0.94, 0.48),
+    )
+
+    def __init__(self):
+        self.elapsed = 0.0
+        sectors = list(range(len(self._bands)))
+        directions = [1, -1] * (len(sectors) // 2)
+        random.shuffle(sectors)
+        random.shuffle(directions)
+        offset = random.uniform(0.0, math.tau)
+        angles = [
+            offset + (sector + random.uniform(-0.19, 0.19)) * math.pi / len(sectors)
+            for sector in sectors
+        ]
+        self.axes = tuple((math.cos(angle), math.sin(angle)) for angle in angles)
+        self.directions = tuple(directions)
+
+    def update(self, dt):
+        self.elapsed += max(0.0, dt)
+
+    def _orientation(self):
+        moving = max(0.0, self.elapsed - self._hold)
+        ramp = min(1.0, moving / self._unfold)
+        unfold = ramp * ramp * (3.0 - 2.0 * ramp)
+        # Integral of the eased speed keeps acceleration smooth beyond the ramp.
+        spin_time = self._unfold * ramp**3 * (1.0 - 0.5 * ramp) + max(
+            0.0, moving - self._unfold
+        )
+        return tuple(
+            direction * (tilt * unfold + speed * spin_time)
+            for (_, _, tilt, speed), direction in zip(self._bands, self.directions)
+        )
+
+    def get_lines(self, cx, cy, size):
+        strips = []
+        distance = self._distance
+        for (radius, hue, _, _), (ax, ay), tilt in zip(
+            self._bands, self.axes, self._orientation()
+        ):
+            cosine, sine = math.cos(tilt), math.sin(tilt)
+            inner, outer = radius - 0.052, radius + 0.052
+            light = abs(0.24 * ay * sine + 0.30 * ax * sine + 0.92 * cosine)
+            points = []
+            for u, v in self._samples:
+                # Rodrigues rotation of a unit circle about the band's planar axis.
+                along = (ax * u + ay * v) * (1.0 - cosine)
+                x = u * cosine + ax * along
+                y = v * cosine + ay * along
+                z = (ax * v - ay * u) * sine
+                mid_scale = size * radius * distance / (distance - radius * z)
+                inner_scale = size * inner * distance / (distance - inner * z)
+                outer_scale = size * outer * distance / (distance - outer * z)
+                span = outer_scale - inner_scale
+                points.append(
+                    (
+                        cx + x * mid_scale,
+                        cy - y * mid_scale,
+                        z * radius,
+                        x * span,
+                        -y * span,
+                    )
+                )
+
+            for index, first in enumerate(points):
+                x1, y1, z1, rx1, ry1 = first
+                x2, y2, z2, rx2, ry2 = points[(index + 1) % len(points)]
+                dx, dy = x2 - x1, y2 - y1
+                radial_width = abs(dx * (ry1 + ry2) - dy * (rx1 + rx2)) / max(
+                    0.001, 2 * math.hypot(dx, dy)
+                )
+                width = max(1, round(radial_width + 0.008 * size))
+                depth = (z1 + z2) / 2
+                u, v = self._samples[index]
+                glint = (1.0 + u * u - v * v) / 2
+                shade = hue + 0.076 * v + 0.024 * depth
+                face = hsv_to_hex(shade, 0.71, 0.43 + 0.23 * light + 0.22 * glint)
+                strips.append((depth, (x1, y1, x2, y2, face, width)))
+
+        strips.sort(key=lambda strip: strip[0])
+        return [line for _, line in strips]
+
+
 # These two v05 scenes were removed after the first release (83d27c6).
 class MetatronsCube:
     """Metatron's Cube sacred geometry"""
