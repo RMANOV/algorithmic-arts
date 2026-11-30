@@ -4,7 +4,7 @@ from importlib import import_module
 import sys
 
 from compact_overlay import CompactOverlay
-from screensaver_figures import LEGACY_FIGURES, RandomThreeBodyMixin
+from screensaver_figures import ConcentricRings, LEGACY_FIGURES, RandomThreeBodyMixin
 from screensaver_health import ScreenHealthClient
 
 v10 = import_module("10_screensaver")
@@ -16,6 +16,7 @@ class ThreeBodyBallet(RandomThreeBodyMixin, v10.ThreeBodyBallet):
 
 VISUALIZATIONS = (
     v10.HopfFibration,
+    ConcentricRings,
     ThreeBodyBallet,
     *LEGACY_FIGURES[:4],
     *v10.VISUALIZATIONS[2:],
