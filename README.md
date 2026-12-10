@@ -7,13 +7,15 @@ No pygame. No numpy. No shaders. Just `tkinter`, `math`, and ideas that are olde
 ```bash
 python spectral_geometry.py            # windowed art / ambient display
 python spectral_geometry.py --selftest # headless render test, no screen needed
-python series/11_screensaver.py       # 60 scenes, randomized three-body orbits, live metrics
-python series/11_screensaver.py --selftest
+python series/12_screensaver.py       # 62 scenes, randomized three-body orbits, live metrics
+python series/12_screensaver.py --selftest
 ```
 
 **Controls:** `Space` / `→` / mouse click — next scene · `←` — previous · `Esc` / `Q` — quit. Scenes auto-rotate every 7 minutes. Live clock + optional system telemetry (CPU/RAM, if `psutil` is present) make it a pleasant second-monitor ambient panel.
 
-Version 11 combines the eight original scenes with 52 earlier figures. On Windows it shows used and total RAM, free and total space per fixed volume, and temperatures from readable NVMe and SATA SSD sensors. Press `H` for details. Windows telemetry uses the standard library.
+Version 11 combines the eight original scenes with 52 earlier figures and Concentric Rings. On Windows it shows used and total RAM, free and total space per fixed volume, and temperatures from readable NVMe and SATA SSD sensors. Press `H` for details. Windows telemetry uses the standard library.
+
+Version 12 keeps the 61 v11 scenes in the same order and adds **One Trace, Two Worlds** as scene 62. The left panel shows the identical history of height `z` for two mirror-image Lorenz trajectories. The right panel reveals their opposite signed `x` coordinates automatically after seven seconds; press `R` on this scene to show or hide them manually. From the first scene, `←` opens it directly. Existing keyboard and mouse controls, live telemetry, window mode and the seven-minute rotation are unchanged. On Windows, open `series/start_screensaver.vbs` to launch v12 without a console.
 
 Windows alerts use `psutil` (`python -m pip install psutil`). Version 11 starts a local observer that checks CPU, RAM, disk space and SSD temperatures every ten seconds. Amber marks a warning. A confirmed alarm makes only the affected indicator flash red and black. To keep monitoring with the window closed, run `pythonw series/local_health.py` at sign-in. Both entry points share one active observer.
 
@@ -65,7 +67,7 @@ spectral_geometry.py     # the current piece: 8 scenes, windowed, selftest
 self_replicator.py       # interactive ecology, visual explanations, comparisons
 docs/self_replicator.md  # model assumptions, controls, experiments
 tests/                  # model regressions and optional native Tk smoke tests
-series/                  # numbered editions through 11 and shared rendering/telemetry modules
+series/                  # numbered editions through 12 and shared rendering/telemetry modules
 assets/                  # GIF/poster previews + the headless renderer that made them
 ```
 

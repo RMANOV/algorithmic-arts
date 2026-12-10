@@ -27,4 +27,4 @@ For Each process In wmi.ExecQuery("SELECT ExecutablePath FROM Win32_Process WHER
 Next
 
 ' Start screensaver
-WshShell.Run """" & exePath & """ """ & scriptDir & "11_screensaver.py""", 0, False
+WshShell.Run """" & exePath & """ """ & scriptDir & "12_screensaver.py""", 0, False
